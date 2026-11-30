@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Guía de continuidad del motor NYXEL Free Fire 2D Engine: estado, hallazgos, archivos y próximos pasos.">
+<title>Guía de continuidad — NYXEL Free Fire 2D Engine</title>
+<style>
+:root{color-scheme:dark;--bg:#101319;--panel:#191f28;--edge:#303948;--text:#edf2f8;--muted:#a6b2c2;--accent:#5ee0c0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.6 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:880px;margin:0 auto;padding:20px 16px 56px}
+a{color:var(--accent)}
+.topbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:18px}
+.back{display:inline-flex;align-items:center;gap:6px;border:1px solid #435063;background:#202936;color:var(--text);border-radius:8px;padding:8px 12px;text-decoration:none;font-size:.9rem}
+h1{font-size:clamp(1.45rem,4.5vw,2.1rem);line-height:1.25;margin:0 0 6px}
+h2{font-size:1.18rem;margin:32px 0 10px;padding-top:14px;border-top:1px solid var(--edge);color:var(--accent)}
+h3{font-size:1rem;margin:22px 0 8px}
+p,li{color:#dfe6ee}
+ul,ol{padding-left:22px}
+li{margin:5px 0}
+code{background:#0f141b;border:1px solid var(--edge);border-radius:5px;padding:1px 5px;font-size:.88em}
+pre{background:#0b0f15;border:1px solid var(--edge);border-radius:10px;padding:12px;overflow:auto;font-size:.84rem;line-height:1.45}
+pre code{background:none;border:0;padding:0}
+blockquote{margin:16px 0;padding:12px 14px;border-left:3px solid var(--accent);background:#151c25;border-radius:0 8px 8px 0;color:#dbe6f0}
+blockquote p{margin:0}
+strong{color:#fff}
+.table-wrap{overflow-x:auto;margin:12px 0}
+table{border-collapse:collapse;min-width:100%;font-size:.9rem}
+th,td{border:1px solid var(--edge);padding:7px 9px;text-align:left;vertical-align:top}
+th{background:#151c25}
+hr{border:0;border-top:1px solid var(--edge);margin:26px 0}
+footer{margin-top:36px;padding-top:14px;border-top:1px solid var(--edge);font-size:.8rem;color:var(--muted)}
+@media print{body{background:#fff;color:#111}a{color:#0645ad}h2{color:#111}}
+</style>
+</head>
+<body>
+<main>
+<div class="topbar"><a class="back" href="https://nyxel-ff-2d-engine.davidporfirio17.workers.dev/">← Volver al motor</a><a class="back" href="https://nyxel-ff-2d-engine.davidporfirio17.workers.dev/health">Estado del motor</a></div>
+<h1>Guía de continuidad</h1>
+
+<p><strong>Actualizada:</strong> 30 de noviembre de 2026<br>
+<strong>Proyecto local:</strong> <code>/home/ubuntu/nyxel-engine</code><br>
+<strong>Worker dedicado:</strong> <a href="https://nyxel-ff-2d-engine.davidporfirio17.workers.dev/"><code>nyxel-ff-2d-engine</code></a><br>
+<strong>Estado:</strong> el lookup funciona; la generación automática del personaje vestido todavía no está validada ni implementada.</p>
+<h2>1. Objetivo del proyecto</h2>
+<p>Construir, primero fuera de la IPA, un motor que acepte el UID y la región de Free Fire, consulte el perfil, obtenga las prendas del jugador, identifique sus IDs y assets reales, ensamble una figura frontal 2D de cuerpo completo con fondo transparente y la muestre.</p>
+<p>La interfaz debe conservar dos paneles separados: arriba, el render original entregado por el endpoint de outfit; abajo, el modelo 2D y el estado de construcción. El panel inferior debe acabar mostrando el personaje vestido del UID. No debe presentarse una base provisional ni una lista de texturas como si fueran el personaje terminado.</p>
+<h2>2. Arquitectura y límites de seguridad</h2>
+<p>El motor trabaja en un Worker nuevo e independiente: <code>nyxel-ff-2d-engine</code>. La IPA no forma parte de este trabajo todavía. El Worker consulta el perfil mediante <code>nyxel-freefire-outfit-api</code>, usando <code>source=bhau2</code>, y lee los manifiestos de assets del repositorio público <code>nyxel-ff-assets</code>.</p>
+<p><strong>No tocar, editar ni desplegar</strong> los Workers <code>dz</code> (DZ normal) ni <code>dz-holograma</code>. No modificar la IPA ni cambiar la configuración, permisos o exposición pública de R2. Las inspecciones anteriores de R2 fueron de solo lectura; no se alteraron objetos. Mantener las credenciales fuera del código, del README, de logs y de esta guía. No pegar API keys en prompts, commits ni enlaces; actualizarlas únicamente como secretos del Worker/proveedor. Si una key se considera expuesta, rotarla con el proveedor y actualizar el secreto correspondiente de forma segura.</p>
+<h2>3. Qué está implementado</h2>
+<p>La página del Worker acepta UID y región y consulta <code>/api/profile/{uid}?region={region}&amp;source=bhau2</code>. Resuelve nombres de prendas contra <code>items.json</code>, busca candidatos en <code>catalog.json</code> y muestra una traza de los pasos. El render original del proveedor se mantiene en un panel superior separado. El panel inferior conserva una figura técnica provisional y explica qué se está resolviendo; aún no es el resultado vestido.</p>
+<p>El Worker también contiene un compositor Canvas 2D manual. Acepta una base y capas PNG/WebP transparentes, permite posicionarlas y ajustar escala, giro, opacidad y orden, y exporta PNG transparente o una escena JSON. Este compositor <strong>no</strong> convierte automáticamente texturas UV en ropa, no extrae modelos 3D de Unity ni viste por sí solo el avatar consultado.</p>
+<p>La ruta pública <code>/</code> y <code>/health</code> respondió HTTP 200. <code>node --check cloudflare_worker.js</code> pasó en la verificación registrada. Un error de JavaScript que impedía iniciar una consulta por UID ya fue corregido: la página usaba una variable que solo existía en el módulo del Worker antes del <code>try/catch</code>.</p>
+<h2>4. APIs, assets y UID de prueba</h2>
+<ul>
+<li>Perfil de prueba: UID <code>64466722</code>, región <code>US</code> (Norteamérica). El perfil observado fue <code>DavizinGod</code>, nivel 79, con seis prendas y <code>characterId: Alok</code>.</li>
+<li>Endpoint de perfil: <code>https://nyxel-freefire-outfit-api.davidporfirio17.workers.dev/api/profile/{uid}?region={region}&amp;source=bhau2</code>.</li>
+<li>Endpoint del render original: <code>https://nyxel-freefire-outfit-api.davidporfirio17.workers.dev/api/outfit/{uid}?region={region}&amp;source=bhau2</code>.</li>
+<li>Manifiestos: <a href="https://raw.githubusercontent.com/davidporfirio17-svg/nyxel-ff-assets/main/items.json"><code>items.json</code></a> y <a href="https://raw.githubusercontent.com/davidporfirio17-svg/nyxel-ff-assets/main/catalog.json"><code>catalog.json</code></a>, del repositorio <a href="https://github.com/davidporfirio17-svg/nyxel-ff-assets">nyxel-ff-assets</a>.</li>
+<li>El catálogo local auditado tenía aproximadamente 8.501 entradas de texturas y 473 valores de bundle. Una coincidencia de nombre, archivo, textura o ícono <strong>no</strong> demuestra que exista una malla compatible.</li>
+<li>El endpoint de outfit había entregado un PNG de 1024 × 1024 en una consulta anterior, pero después respondió HTTP 429. No repetir llamadas reales al endpoint de outfit hasta tener motivo para pensar que el límite temporal se levantó. El perfil sí se consultó correctamente después. Para pruebas de interfaz usar respuestas simuladas si no hace falta volver a pedir el render.</li>
+</ul>
+<h2>5. Lo comprobado sobre los IDs y los bundles</h2>
+<p>Los seis IDs observados para el UID de prueba son:</p>
+<ul>
+<li><code>211000559</code> — Flaming Hollowface, cabeza/cabello. Hay candidatos de textura relacionados con los bundles 359 y 440, pero los inventarios de esos bundles no encontraron mallas.</li>
+<li><code>211000045</code> — Asian Scarf. Sin candidato de archivo enlazado con confianza en el catálogo local.</li>
+<li><code>204000103</code> — Angelic pants. Candidato: <code>outfits/200_male_bottom_cos_downjacket_obt7Th_d.webp</code>.</li>
+<li><code>205000133</code> — Dunk Master Shoes. Candidato directo: <code>outfits/489_male_shoe_cos_basketball_d.webp</code>.</li>
+<li><code>214000104</code> — Delta Flameborn, facepaint. Sin candidato enlazado con confianza.</li>
+<li><code>203000150</code> — Golden Proof. Sin candidato enlazado con confianza.</li>
+</ul>
+<p>Los archivos <code>outfits/*.webp</code> inspeccionados son atlas/mapas UV sobre fondo opaco, no recortes transparentes listos para dibujar encima del cuerpo. La textura del pantalón <code>204000103</code> se probó sobre <code>male_bottom</code> de <code>avatar_27</code>: no coincide la distribución UV y apenas aparece un fragmento. No usar esa combinación para un render final.</p>
+<p><code>optionalab_200</code> tiene muchos meshes, pero su renderer skinned observado apunta a <code>StreamerGuy_A03</code>, con un solo hueso. El mesh revisado es una pieza baja/ancha y no acredita ser el pantalón del ID. <code>optionalab_489</code> no tiene <code>SkinnedMeshRenderer</code> y contiene sobre todo VFX/previews; no acredita una malla de zapatos compatible. Los bundles 359 y 440 mostraron texturas/materiales, pero no meshes en sus inventarios conocidos.</p>
+<h2>6. Avatares: qué significa “base provisional”</h2>
+<p><code>avatar_27</code> (ParkourGuy) es, por ahora, la evidencia local más clara de una figura masculina de cuerpo completo: tiene piezas separadas para torso, parte inferior, zapatos, cabeza y cabello, además de texturas y rig. Se generó un preview frontal técnico. <strong>No está validado como Alok, como cuerpo genérico ni como base compatible con los IDs del UID.</strong> No cambiar esa advertencia ni mostrarlo como el personaje final.</p>
+<p><code>avatar_30</code> (SwatGuy) tiene materiales/texturas de cuerpo, pero su renderer observado declara dos huesos y su orientación/volumen requieren validación. <code>avatar_31</code> (Professor) tiene un mesh humano con siete huesos y texturas corporales; todavía falta verificar un render frontal completo. Otros bundles inspeccionados incluyen accesorios, props o VFX, o siguen sin analizar por cifrado/errores de compresión. Ningún mapeo de <code>characterId</code> a base está validado.</p>
+<p>En R2 se contabilizaron 71 objetos con prefijo <code>bundle/personajes/optionalab_avatar_*</code> y 1.132 objetos bajo <code>nyxel-bundles/gameassetbundles/</code>. El dominio público <code>r2.dev</code> está desactivado y no hay dominios personalizados. Estos conteos no prueban que cada objeto sea un avatar o una prenda.</p>
+<h2>7. Bloqueo actual de transferencia de R2</h2>
+<p>Se logró leer desde Cloudflare API un objeto de R2 con un GET de solo lectura: <code>optionalab_avatar_34...</code>, de 1.450.260 bytes. El resultado se serializó como base64 en la salida de herramienta, pero no llegó a un archivo local utilizable. Se intentó un receptor HTTP temporal en el sandbox para transferir esos bytes; la red de herramientas respondió 403 y bloqueó la petición. El receptor se cerró y se confirmó que no quedó ningún archivo parcial.</p>
+<p>La siguiente sesión debe resolver una vía <strong>privada y autorizada</strong> para pasar solo los bundles necesarios al entorno de inspección. Opciones a evaluar: una función de exportación/descarga de archivos soportada directamente por Cloudflare MCP, o credenciales de acceso S3 de R2 limitadas y temporales usadas desde el sandbox, o una URL firmada de corta duración si el entorno y las políticas la permiten. No habilitar <code>r2.dev</code>, no abrir el bucket, no publicar bundles privados y no enviar archivos a un servicio de terceros. Si ninguna vía autorizada está disponible, registrar el bloqueo y avanzar con los bundles ya locales.</p>
+<h2>8. Archivos principales del proyecto</h2>
+<ul>
+<li><code>cloudflare_worker.js</code>: HTML, UI, lookup por UID, resolución de IDs, composición manual y estados del visor.</li>
+<li><code>README.md</code>: registro técnico detallado y verificaciones anteriores.</li>
+<li><code>asset_resolver.py</code>: resolución de nombres/IDs contra manifiestos; produce candidatos, no validación de mallas.</li>
+<li><code>resolver_test_64466722.json</code> y <code>sample_profile_64466722.json</code>: resultado y fixture del UID de prueba.</li>
+<li><code>bundle_inspector.py</code>: inventario UnityPy de objetos, meshes, renderers, materiales y referencias.</li>
+<li><code>bundle_inventory.json</code>, <code>avatar_*_inventory.json</code>: inventarios estructurales de bundles ya analizados.</li>
+<li><code>bundles/</code>: bundles Unity recuperados localmente. Consultar <code>find bundles -maxdepth 1 -type f</code> antes de intentar descargar de nuevo.</li>
+<li><code>avatar_27_front_preview.png</code>, <code>avatar_27_textured_preview.png</code>: previews técnicos; ninguno es el outfit final del UID.</li>
+<li><code>avatar27_obj/</code>, <code>avatar27_textures/</code>, <code>avatar30_obj/</code>, <code>avatar31_obj/</code>: mallas exportadas/texturas de referencia existentes.</li>
+<li><code>/tmp/nyxel-audit/</code>: manifiestos e imágenes descargados para auditoría; es almacenamiento temporal, no asumir que sobreviva indefinidamente.</li>
+<li><code>/tmp/nyxel-engine-audit.md</code>: notas históricas adicionales si siguen presentes.</li>
+</ul>
+<p>Comandos útiles desde <code>/home/ubuntu/nyxel-engine</code>:</p>
+<pre><code class="language-bash">node --check cloudflare_worker.js
+python3 bundle_inspector.py bundles/optionalab_200.unity3d bundles/optionalab_489.unity3d --output bundle_inventory.json
+</code></pre>
+<p>Para volver a ejecutar el resolver con el fixture, revisar primero las rutas locales de manifiestos; en la auditoría estaban en <code>/tmp/nyxel-audit/assets/</code> o <code>/tmp/nyxel-audit/manifests/</code> según la etapa. Ejemplo:</p>
+<pre><code class="language-bash">python3 asset_resolver.py \
+  --profile sample_profile_64466722.json \
+  --items /tmp/nyxel-audit/assets/items.json \
+  --catalog /tmp/nyxel-audit/assets/catalog.json \
+  --available-bundles 200,359,440,489 \
+  --output resolver_test_64466722.json
+</code></pre>
+<p><code>--available-bundles</code> solo indica que se localizó un bundle con ese número; no afirma que el bundle contenga la geometría de la prenda.</p>
+<h2>9. Plan de trabajo recomendado</h2>
+<ol>
+<li><strong>Resolver transferencia privada.</strong> Probar una vía autorizada para bajar uno o pocos bundles de R2 al directorio local. Verificar tamaño, hash y encabezado UnityFS, conservar el objeto original y no cambiar permisos del bucket.</li>
+<li><strong>Buscar una prenda verificable.</strong> Empezar por <code>204000103</code> o elegir un ID con una asociación más clara. Inspeccionar el bundle y confirmar que contiene una malla de la parte correcta, material y UV correspondientes a la textura. No bastan nombres coincidentes ni un ícono.</li>
+<li><strong>Validar una sola pieza de extremo a extremo.</strong> Extraer malla y textura, confirmar orientación, UV, rig/huesos y slot de equipamiento. Renderizar una vista frontal transparente de esa única pieza o aplicarla a un cuerpo compatible. Documentar el resultado antes de avanzar.</li>
+<li><strong>Encontrar la base del personaje.</strong> Comparar avatares compatibles y validar qué cuerpo corresponde al <code>characterId</code> recibido. Usar Alok solo cuando la malla/base esté corroborada; diseñar el mapeo para que dependa del personaje, no de <code>avatar_27</code> fijo.</li>
+<li><strong>Render local reproducible.</strong> Implementar una canalización verificable que use geometría/materiales/UV/pose, exporte PNG frontal con alpha y no dependa de superponer al azar imágenes UV. Asegurar cuerpo completo, encuadre estable y transparencia.</li>
+<li><strong>Integrar en el Worker nuevo.</strong> Solo después de validar una prenda y una base, conectar la selección automática y mostrar progreso real. Mantener el render original arriba, independiente del PNG 2D generado abajo. Mostrar estados de error y no anunciar “generado” hasta que exista una imagen final válida.</li>
+<li><strong>Probar antes de desplegar.</strong> Usar fixtures/simulaciones para evitar rate limits; validar móvil, respuestas HTTP, CORS, timeout y PNG transparente. Revisar diff y <code>node --check</code>. Desplegar únicamente <code>nyxel-ff-2d-engine</code> si hay una mejora funcional validada.</li>
+</ol>
+<h2>10. Prompt para retomar en otra sesión</h2>
+<p>Puedes copiar este bloque al iniciar una sesión nueva y adjuntar esta guía si el entorno no conserva los archivos:</p>
+<blockquote>
+<p>Continúa el proyecto NYXEL Free Fire 2D Engine usando <code>GUIA_CONTINUIDAD.md</code> y <code>README.md</code> como contexto. Objetivo final: introducir UID/región, conservar el render original del endpoint en el panel superior y generar debajo una figura 2D frontal, de cuerpo completo, fondo transparente y vestida con las prendas reales del UID. El Worker de trabajo es <code>nyxel-ff-2d-engine</code>; nunca toques <code>dz</code>, <code>dz-holograma</code>, la IPA ni la configuración pública de R2. El lookup de perfil <code>source=bhau2</code> funciona; el endpoint de outfit dio HTTP 429, así que evita repetirlo hasta que sea seguro. Ya se comprobó que las texturas del catálogo son mapas UV, no sprites; <code>204000103</code> aplicado a <code>avatar_27</code> no coincide y debe descartarse como resultado. <code>avatar_27</code> es provisional y no está validado como Alok. La tarea inmediata es encontrar una transferencia privada autorizada de uno o pocos bundles R2 al sandbox, inspeccionar la malla real de una prenda y validar una sola pieza de extremo a extremo antes de escribir o desplegar una integración. No incluyas ni imprimas API keys; no publiques bundles privados. Informa de cada prueba y conserva evidencia en archivos.</p>
+</blockquote>
+<h2>11. Criterio para considerar el motor terminado</h2>
+<p>El motor solo cumple el objetivo cuando para un UID real puede demostrar: perfil y personaje correctos; IDs de prendas resueltos; mallas/UV/materiales compatibles verificados; selección de base dependiente del personaje; render inferior frontal, completo, transparente y con prendas aplicadas; render original superior preservado; errores/rate limits claros; y pruebas reproducibles. Hasta entonces, el visor debe marcar el resultado como provisional o pendiente.</p>
+<footer>Publicada en <strong>nyxel-ff-assets</strong> y servida por el Worker <strong>nyxel-ff-guia</strong> · <a href="https://nyxel-ff-2d-engine.davidporfirio17.workers.dev/">Motor 2D</a>. Contenido informativo; no incluye credenciales.</footer>
+</main>
+</body>
+</html>
